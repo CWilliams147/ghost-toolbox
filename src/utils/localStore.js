@@ -99,7 +99,6 @@ const DEFAULT_EQUIPMENT = {
   emfDetector: true,
   evpRecorder: false,
   motionDetector: true,
-  thermalScanner: true,
   gyroCompass: false,
 };
 
@@ -114,7 +113,6 @@ export async function getLocalEquipment() {
       emfDetector: parsed?.emfDetector !== false,
       evpRecorder: Boolean(parsed?.evpRecorder),
       motionDetector: parsed?.motionDetector !== false,
-      thermalScanner: parsed?.thermalScanner !== false,
       gyroCompass: Boolean(parsed?.gyroCompass),
     };
   } catch (error) {

@@ -330,18 +330,6 @@ export default function SettingsScreen() {
             </View>
           </View>
         ))}
-
-        {/* Warning Card */}
-        <View style={styles.warningCard}>
-          <View style={styles.warningHeader}>
-            <Ionicons name="alert-circle" size={20} color="#E6C97A" />
-            <Text style={styles.warningTitle}>Disclaimer</Text>
-          </View>
-          <Text style={styles.warningText}>
-            This app stores sessions locally on your iPhone. EMF/Motion/Temp are
-            simulated unless you use external hardware.
-          </Text>
-        </View>
       </ScrollView>
     </Screen>
   );
@@ -447,29 +435,5 @@ const styles = StyleSheet.create({
     fontFamily: "NanumGothic_400Regular",
     fontSize: 14,
     color: "#A0A0A0",
-  },
-  warningCard: {
-    backgroundColor: "#1B1B1B",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E6C97A",
-  },
-  warningHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 8,
-  },
-  warningTitle: {
-    fontFamily: "NanumGothic_700Bold",
-    fontSize: 14,
-    color: "#E6C97A",
-  },
-  warningText: {
-    fontFamily: "NanumGothic_400Regular",
-    fontSize: 12,
-    lineHeight: 18,
-    color: "#C0C0C0",
   },
 });

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -41,14 +41,6 @@ export default function EquipmentScreen() {
     },
     {
       id: 4,
-      name: "Thermal Scanner",
-      icon: "thermometer",
-      description: "Monitor temperature changes",
-      isActive: true,
-      sensor: "Temperature",
-    },
-    {
-      id: 5,
       name: "Gyro Compass",
       icon: "compass",
       description: "Track orientation changes",
@@ -88,8 +80,7 @@ export default function EquipmentScreen() {
     1: "emfDetector",
     2: "evpRecorder",
     3: "motionDetector",
-    4: "thermalScanner",
-    5: "gyroCompass",
+    4: "gyroCompass",
   };
 
   const persistEquipmentToggle = useCallback(async (itemId, nextIsActive) => {
@@ -124,13 +115,11 @@ export default function EquipmentScreen() {
 
   return (
     <Screen backgroundColor="#000000">
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
+      <View
+        style={[
           styles.contentContainer,
           { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 100 },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         {/* Header Info */}
         <View style={styles.headerInfo}>
@@ -227,29 +216,14 @@ export default function EquipmentScreen() {
             </Text>
           </View>
         </View>
-
-        {/* NOTE */}
-        <View style={styles.noteCard}>
-          <View style={styles.noteHeader}>
-            <Ionicons name="information-circle" size={20} color="#E6C97A" />
-            <Text style={styles.noteTitle}>Hardware note</Text>
-          </View>
-          <Text style={styles.noteText}>
-            On iPhone, this build can reliably collect GPS (Location), mic audio
-            (EVP), and optional photos. EMF is not a phone sensor and needs an
-            external meter.
-          </Text>
-        </View>
-      </ScrollView>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flex: 1,
-  },
   contentContainer: {
+    flex: 1,
     paddingHorizontal: 20,
   },
   headerInfo: {
@@ -385,30 +359,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#E6C97A",
     flex: 1,
-  },
-  noteCard: {
-    marginTop: 16,
-    backgroundColor: "#1B1B1B",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#2A2A2A",
-  },
-  noteHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 8,
-  },
-  noteTitle: {
-    fontFamily: "NanumGothic_700Bold",
-    fontSize: 14,
-    color: "#E6C97A",
-  },
-  noteText: {
-    fontFamily: "NanumGothic_400Regular",
-    fontSize: 12,
-    lineHeight: 18,
-    color: "#C0C0C0",
   },
 });

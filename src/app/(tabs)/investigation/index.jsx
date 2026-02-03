@@ -38,7 +38,7 @@ const EVP_RECORDING_PRESET = {
   },
 };
 import * as ImagePicker from "expo-image-picker";
-import { Magnetometer, Gyroscope } from "expo-sensors";
+import { Magnetometer, Gyroscope, Accelerometer } from "expo-sensors";
 import Screen from "../../../components/Screen";
 import {
   getLocalSettings,
@@ -53,8 +53,8 @@ export default function InvestigationScreen() {
   const [emfReading, setEmfReading] = useState(0);
   const [baseField, setBaseField] = useState(0);
   const [motionReading, setMotionReading] = useState(0);
-  const [temperature, setTemperature] = useState(72); // Fahrenheit
   const [anomalyCount, setAnomalyCount] = useState(0);
+  const [emfWaveformHistory, setEmfWaveformHistory] = useState([]);
   const [sessionDuration, setSessionDuration] = useState(0);
   const [location, setLocation] = useState(null);
   const [captureGpsTrack, setCaptureGpsTrack] = useState(true);
@@ -72,7 +72,6 @@ export default function InvestigationScreen() {
     emfDetector: true,
     evpRecorder: false,
     motionDetector: true,
-    thermalScanner: true,
     gyroCompass: false,
   });
   const [gyroReading, setGyroReading] = useState({ x: 0, y: 0, z: 0 });
@@ -94,9 +93,12 @@ export default function InvestigationScreen() {
   const lastEmfDisplayRef = useRef(0);
   const lastEmfDisplayTimeRef = useRef(0);
   const lastAnomalyTimeRef = useRef(0);
+  const emfWaveformHistoryRef = useRef([]);
   const magnetometerSubRef = useRef(null);
   const gyroSubRef = useRef(null);
+  const accelerometerSubRef = useRef(null);
   const lastGyroRef = useRef({ x: 0, y: 0, z: 0 });
+  const motionSourceRef = useRef("accelerometer"); // "gps_speed" | "accelerometer"
 
   const loadSettingsAndEquipment = useCallback(async () => {
     const settings = await getLocalSettings();
@@ -107,8 +109,7 @@ setCaptureGpsTrack(settings.captureGpsTrack);
       emfDetector: equipment.emfDetector !== false,
       evpRecorder: Boolean(equipment.evpRecorder),
       motionDetector: equipment.motionDetector !== false,
-thermalScanner: equipment.thermalScanner !== false,
-        gyroCompass: Boolean(equipment.gyroCompass),
+gyroCompass: Boolean(equipment.gyroCompass),
       });
     setEvpEnabled(Boolean(equipment.evpRecorder));
     setCameraEnabled(false);
@@ -154,6 +155,13 @@ thermalScanner: equipment.thermalScanner !== false,
       const ghostReading = Math.max(0, magnitude - baseField);
       setEmfReading(ghostReading);
 
+      const next = [
+        ...emfWaveformHistoryRef.current.slice(-19),
+        ghostReading,
+      ].slice(-20);
+      emfWaveformHistoryRef.current = next;
+      setEmfWaveformHistory(next);
+
       if (ghostReading > maxEmfRef.current) {
         maxEmfRef.current = ghostReading;
       }
@@ -188,28 +196,33 @@ thermalScanner: equipment.thermalScanner !== false,
     };
   }, [isRecording, baseField, hapticEnabled, equipmentUsed.emfDetector]);
 
-  // Temperature + fallback motion when no GPS (only when those tools are enabled)
+  // Motion: Accelerometer when no GPS speed (real sensor only)
   useEffect(() => {
-    if (!isRecording) return;
-    const needsLoop = equipmentUsed.thermalScanner || equipmentUsed.motionDetector;
-    if (!needsLoop) return;
-    sensorInterval.current = setInterval(() => {
-      if (equipmentUsed.motionDetector) {
-        const hasGpsSpeed = typeof lastSpeedRef.current === "number";
-        if (!hasGpsSpeed) {
-          setMotionReading(0.8 + Math.random() * 0.4);
-        }
+    if (!isRecording || Platform.OS === "web" || !equipmentUsed.motionDetector) {
+      if (accelerometerSubRef.current) {
+        accelerometerSubRef.current.remove();
+        accelerometerSubRef.current = null;
       }
-      if (equipmentUsed.thermalScanner) {
-        setTemperature((prev) => prev + (Math.random() - 0.5) * 0.9); // °F variance
-      }
-    }, 200);
+      return;
+    }
+    Accelerometer.setUpdateInterval(100);
+    const sub = Accelerometer.addListener((data) => {
+      const { x, y, z } = data;
+      const hasGpsSpeed =
+        typeof lastSpeedRef.current === "number" && lastSpeedRef.current >= 0;
+      if (hasGpsSpeed) return; // GPS takes precedence
+      const magnitude = Math.sqrt(x * x + y * y + z * z);
+      motionSourceRef.current = "accelerometer";
+      setMotionReading(magnitude);
+    });
+    accelerometerSubRef.current = sub;
     return () => {
-      if (sensorInterval.current) {
-        clearInterval(sensorInterval.current);
+      if (accelerometerSubRef.current) {
+        accelerometerSubRef.current.remove();
+        accelerometerSubRef.current = null;
       }
     };
-  }, [isRecording, equipmentUsed.thermalScanner, equipmentUsed.motionDetector]);
+  }, [isRecording, equipmentUsed.motionDetector]);
 
   // Gyroscope when Gyro Compass is enabled
   useEffect(() => {
@@ -306,6 +319,7 @@ thermalScanner: equipment.thermalScanner !== false,
             typeof raw === "number" && raw >= 0 ? raw : null;
           lastSpeedRef.current = speed;
           if (speed !== null) {
+            motionSourceRef.current = "gps_speed";
             setMotionReading(speed);
           }
 
@@ -479,10 +493,7 @@ thermalScanner: equipment.thermalScanner !== false,
       ? `${lastLoc.coords.latitude.toFixed(4)}, ${lastLoc.coords.longitude.toFixed(4)}`
       : null;
 
-    const motionSource =
-      typeof lastSpeedRef.current === "number" && lastSpeedRef.current >= 0
-        ? "gps_speed"
-        : "simulated";
+    const motionSource = motionSourceRef.current;
 
     const session = {
       id: sessionId,
@@ -491,7 +502,6 @@ thermalScanner: equipment.thermalScanner !== false,
       equipment_used: { ...equipmentUsed },
       sensors: {
         max_emf: equipmentUsed.emfDetector ? (maxEmfRef.current || emfReading) : null,
-        temperature: equipmentUsed.thermalScanner ? temperature : null,
         motion: equipmentUsed.motionDetector ? motionReading : null,
         motion_source: motionSource,
         gyro: equipmentUsed.gyroCompass ? lastGyroRef.current : null,
@@ -507,9 +517,8 @@ thermalScanner: equipment.thermalScanner !== false,
         photo_uris: photoUrisRef.current,
       },
       notes: {
-        emf_source: equipmentUsed.emfDetector ? (Platform.OS === "web" ? "simulated" : "magnetometer") : "off",
-        motion_source: equipmentUsed.motionDetector ? motionSource : "off",
-        temperature_source: equipmentUsed.thermalScanner ? "simulated" : "off",
+        emf_source: equipmentUsed.emfDetector ? (Platform.OS === "web" ? "unavailable" : "magnetometer") : "off",
+        motion_source: equipmentUsed.motionDetector ? (motionSource || "accelerometer") : "off",
         location_source: Platform.OS === "web" ? "unavailable" : "device_gps",
         evp_source: evpEnabled ? "device_microphone" : "off",
         camera_source: cameraEnabled ? "device_camera" : "off",
@@ -553,9 +562,7 @@ thermalScanner: equipment.thermalScanner !== false,
     : "Photos: off";
 
   const motionUnitText =
-    typeof lastSpeedRef.current === "number" && lastSpeedRef.current >= 0
-      ? "m/s (GPS)"
-      : "m/s (sim)";
+    motionSourceRef.current === "gps_speed" ? "m/s (GPS)" : "g (accel)";
 
   return (
     <Screen backgroundColor="#000000">
@@ -765,30 +772,6 @@ thermalScanner: equipment.thermalScanner !== false,
           </View>
         ) : null}
 
-        {/* Data Source Note */}
-        <View
-          style={{
-            backgroundColor: "#101010",
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 24,
-            borderWidth: 1,
-            borderColor: "#2A2A2A",
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 12,
-              fontWeight: "400",
-              color: "#A0A0A0",
-              lineHeight: 18,
-            }}
-          >
-            EMF uses the device magnetometer (magnitude, calibrated). Temperature
-            is simulated. Motion uses GPS speed when available.
-          </Text>
-        </View>
-
         {/* Sensor Grid */}
         <View
           style={{
@@ -847,57 +830,6 @@ thermalScanner: equipment.thermalScanner !== false,
                 {motionUnitText}
               </Text>
             </View>
-          ) : null}
-
-          {/* Temperature Sensor – only when Thermal Scanner enabled */}
-          {equipmentUsed.thermalScanner ? (
-            <View
-              style={{
-                width: "48%",
-                backgroundColor: "#1B1B1B",
-                borderRadius: 16,
-                padding: 16,
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  marginBottom: 12,
-                }}
-              >
-                <Ionicons name="thermometer" size={20} color="#798B71" />
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "700",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  Temp
-                </Text>
-              </View>
-              <Text
-                style={{
-                  fontSize: 32,
-                  fontWeight: "800",
-                  color: "#FFFFFF",
-                  marginBottom: 4,
-                }}
-              >
-{temperature.toFixed(1)}
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "400",
-                color: "#A0A0A0",
-              }}
-            >
-              °F
-            </Text>
-          </View>
           ) : null}
 
           {/* Gyro Compass – only when enabled */}
@@ -1129,24 +1061,33 @@ thermalScanner: equipment.thermalScanner !== false,
               <View
                 style={{
                   flexDirection: "row",
-                  alignItems: "center",
+                  alignItems: "flex-end",
                   justifyContent: "space-around",
                   height: "100%",
                   width: "100%",
                   paddingHorizontal: 8,
                 }}
               >
-                {[...Array(20)].map((_, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      width: 4,
-                      backgroundColor: "#798B71",
-                      borderRadius: 2,
-                      height: `${20 + Math.random() * 80}%`,
-                    }}
-                  />
-                ))}
+                {(emfWaveformHistory.length > 0 ? emfWaveformHistory : Array(20).fill(0)).map((value, i) => {
+                  // Fixed scale from real test: ~40 mG = bottom, ~400 mG = 100%
+                  const scaleMin = 40;
+                  const scaleMax = 400;
+                  const minHeight = 20;
+                  const span = scaleMax - scaleMin;
+                  const pctRaw = value <= scaleMin ? minHeight : minHeight + (100 - minHeight) * ((value - scaleMin) / span);
+                  const pct = Math.max(minHeight, Math.min(100, pctRaw));
+                  return (
+                    <View
+                      key={i}
+                      style={{
+                        width: 4,
+                        backgroundColor: "#798B71",
+                        borderRadius: 2,
+                        height: `${pct}%`,
+                      }}
+                    />
+                  );
+                })}
               </View>
             ) : (
               <Text
